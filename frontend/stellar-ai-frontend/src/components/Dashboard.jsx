@@ -16,7 +16,9 @@ import {
   CheckCircle
 } from 'lucide-react';
 
-const API_BASE = 'http://localhost:5000/api/ai';
+// Same-origin path: on Vercel, /api/* is routed to the Flask backend service
+// (see vercel.json); in `npm run dev`, Vite proxies /api to localhost:5000.
+const API_BASE = '/api/ai';
 
 const Dashboard = () => {
   const [modelTrained, setModelTrained] = useState(false);

@@ -3,11 +3,14 @@
 Quick script to collect 5 historical data snapshots for AI training
 """
 
+import os
 import requests
 import time
 import json
 
-BASE_URL = "http://localhost:5000/api/ai"
+# Point at a deployment with e.g.
+#   STELLAR_AI_API_URL=https://<your-project>.vercel.app/api/ai
+BASE_URL = os.environ.get("STELLAR_AI_API_URL", "http://localhost:5000/api/ai").rstrip("/")
 
 def collect_snapshots(count=5):
     print(f"🚀 Collecting {count} historical data snapshots for AI training")

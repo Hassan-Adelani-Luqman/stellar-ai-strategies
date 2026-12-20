@@ -3,11 +3,14 @@
 Test script to demonstrate historical data collection for AI training
 """
 
+import os
 import requests
 import json
 import time
 
-BASE_URL = "http://localhost:5000/api/ai"
+# Point at a deployment with e.g.
+#   STELLAR_AI_API_URL=https://<your-project>.vercel.app/api/ai
+BASE_URL = os.environ.get("STELLAR_AI_API_URL", "http://localhost:5000/api/ai").rstrip("/")
 
 def test_historical_data_collection():
     print("🚀 Testing Historical Data Collection for AI Training")

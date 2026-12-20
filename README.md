@@ -117,6 +117,20 @@ pnpm install
 pnpm run dev --host
 ```
 
+### Deploying to Vercel
+
+The repo deploys as one Vercel project with two services (see `vercel.json`): the Vite frontend at `/` and the Flask backend at `/api/*`.
+
+1. Import the repo into Vercel with the repo root as the project root.
+2. Connect a Postgres database to the project, for example Neon from the Vercel Marketplace (Storage tab). Vercel adds `DATABASE_URL`, which the backend uses to store collected snapshots, the trained model and users. Without it, the backend falls back to SQLite in `/tmp`, which each serverless instance keeps separately and loses when it recycles, so the collect → train → recommend flow won't work reliably.
+3. Deploy. To run both services locally with the same routing, run `vercel dev` from the repo root (it serves both at `http://localhost:3000`). The backend needs Python 3.12 or later (pinned in `backend/stellar-ai-backend/.python-version`). If `vercel dev` reports that the current Python version doesn't satisfy `Python>=3.12`, uv has picked an older interpreter. Run `UV_PYTHON=3.12 vercel dev` instead.
+
+Vercel doesn't collect snapshots on a schedule. To build up training data on a deployment, point the helper scripts at it:
+
+```bash
+STELLAR_AI_API_URL=https://<your-project>.vercel.app/api/ai python collect_snapshots.py
+```
+
 ## Usage
 
 1. **Start the Backend**: The Flask server runs on `http://localhost:5000`

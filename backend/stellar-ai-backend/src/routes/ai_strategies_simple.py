@@ -1,8 +1,13 @@
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
+from werkzeug.local import LocalProxy
 import requests
 import json
 import random
 from datetime import datetime, timedelta
+
+from src.models.market_state import (
+    MAX_SNAPSHOTS, load_engine_state, save_model_state, save_snapshot,
+)
 
 ai_strategies_bp = Blueprint('ai_strategies', __name__)
 
@@ -192,9 +197,9 @@ class SimpleMarketDataEngine:
             # Store historical snapshot
             self.historical_data.append(market_snapshot)
             
-            # Keep only last 1000 data points to manage memory
-            if len(self.historical_data) > 1000:
-                self.historical_data = self.historical_data[-1000:]
+            # Keep only the latest MAX_SNAPSHOTS (save_snapshot trims the database the same way)
+            if len(self.historical_data) > MAX_SNAPSHOTS:
+                self.historical_data = self.historical_data[-MAX_SNAPSHOTS:]
             
             return {
                 "status": "success",
@@ -542,8 +547,21 @@ class SimpleMarketDataEngine:
                 "timestamp": datetime.now().isoformat()
             }
 
-# Initialize the engine
-market_engine = SimpleMarketDataEngine()
+def _request_market_engine():
+    """Build the current request's engine from the database, once per request.
+
+    Serverless instances don't share memory, so the database, not this
+    process, is the source of truth for snapshots and training state.
+    """
+    if 'market_engine' not in g:
+        engine = SimpleMarketDataEngine()
+        load_engine_state(engine)
+        g.market_engine = engine
+    return g.market_engine
+
+
+# Routes use `market_engine` as before; it resolves to the current request's engine.
+market_engine = LocalProxy(_request_market_engine)
 
 @ai_strategies_bp.route('/market-data', methods=['GET'])
 def get_market_data():
@@ -604,7 +622,8 @@ def train_model():
         }
         
         market_engine.is_trained = True
-        
+        save_model_state(market_engine.is_trained, market_engine.training_data)
+
         return jsonify({
             "status": "success", 
             "message": "Model trained using real historical market data",
@@ -956,7 +975,9 @@ def start_historical_collection():
         
         # Collect current snapshot
         result = market_engine.collect_historical_data()
-        
+        if result.get("status") == "success":
+            save_snapshot(result["current_snapshot"])
+
         return jsonify({
             "status": "success",
             "message": f"Historical data collection started. Run this endpoint multiple times to build time series.",

@@ -77,6 +77,8 @@ ipython_config.py
 
 # pyenv
 .python-version
+# ...except the backend's: Vercel reads it to choose the Python version.
+!backend/stellar-ai-backend/.python-version
 
 # pipenv
 Pipfile.lock
@@ -247,7 +249,11 @@ data/raw/
 data/processed/
 *.csv
 *.json
+!vercel.json
 *.parquet
+
+# Vercel CLI local project link
+.vercel/
 
 # OS generated files
 .DS_Store
