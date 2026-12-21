@@ -12,6 +12,8 @@ eggs/
 .eggs/
 lib/
 lib64/
+# The rules above are for Python builds; the frontend's source lives in src/lib
+!frontend/stellar-ai-frontend/src/lib/
 parts/
 sdist/
 var/
