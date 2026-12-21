@@ -15,9 +15,9 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
     // Standalone dev only (`npm run dev` + `python src/main.py`).
-    // Under `vercel dev` and in production, /api is routed by vercel.json.
+    // Under `vercel dev` and in production, /api/ai is routed by vercel.json.
     proxy: {
-      '/api': 'http://localhost:5000',
+      '/api/ai': 'http://localhost:5000',
     },
   }
 })

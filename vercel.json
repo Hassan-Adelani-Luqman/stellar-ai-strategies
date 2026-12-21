@@ -11,7 +11,7 @@
     }
   },
   "rewrites": [
-    { "source": "/api/(.*)", "destination": { "service": "stellar-ai-backend" } },
+    { "source": "/api/ai/(.*)", "destination": { "service": "stellar-ai-backend" } },
     { "source": "/(.*)", "destination": { "service": "stellar-ai-frontend" } }
   ]
 }

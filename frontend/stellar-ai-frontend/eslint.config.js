@@ -30,4 +30,14 @@ export default [
       ],
     },
   },
+  {
+    // Vendored shadcn/ui components export style helpers next to components by design.
+    files: ['src/components/ui/**'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    // Build tooling runs in Node, not the browser.
+    files: ['*.config.js'],
+    languageOptions: { globals: globals.node },
+  },
 ]

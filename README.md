@@ -1,225 +1,86 @@
-# Stellar AI Strategies - Smart DeFi Investment Platform
+# Stellar Strategies
 
-## Project Overview
+Market data, trend signals and portfolio analysis for Stellar assets, computed from live trades on the Stellar DEX.
 
-Stellar AI Strategies is an AI-powered decentralized application (dApp) that provides intelligent investment recommendations for the Stellar DeFi ecosystem. The platform leverages machine learning algorithms to analyze market data and suggest optimal investment strategies using Soroswap and DeFindex protocols.
+- **Market:** price, 24-hour change and 24-hour volume of eight Stellar assets against USDC, plus the latest ledger.
+- **Signals:** a rule-based trend signal per asset (bullish, bearish or neutral) from 90 days of daily prices, with every rule and its inputs shown.
+- **Portfolio:** enter your holdings to see their value at current prices, concentration, stablecoin share, volatility against your risk tolerance, and each position's trend signal.
 
-## Features
+Every number comes from [Stellar Horizon](https://developers.stellar.org/docs/data/apis/horizon) trade data. When an asset has no recent trades or a request fails, the app says so instead of estimating. Signals describe past price behaviour; they are not predictions or financial advice. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the data and signals work.
 
-### 🤖 AI-Powered Strategy Recommendations
-- Machine learning models trained on historical market data
-- Real-time strategy recommendations based on market conditions
-- Confidence scoring for each recommendation
-- Support for different risk tolerance levels
-
-### 📊 Portfolio Analysis
-- Comprehensive portfolio evaluation
-- Risk assessment and scoring
-- Optimization suggestions for better yield
-- Diversification analysis
-
-### 📈 Market Data Integration
-- Real-time data from Stellar Horizon API (mainnet)
-- Live data from Soroswap API
-- Historical price and volume analysis from Stellar Expert
-- Technical indicators calculation (SMA, RSI, momentum) on real data
-- 10 major Stellar assets tracked: XLM, USDC, EURC, yXLM, AQUA, yUSDC, LSP, SRT, MOBI, VELO
-
-### 🎯 Investment Strategies
-- **AGGRESSIVE_BUY**: High-confidence bullish signals
-- **MODERATE_BUY**: Moderate bullish signals
-- **HOLD**: Mixed signals, maintain position
-- **SELL**: Bearish signals detected
-
-## Technology Stack
-
-### Backend
-- **Python 3.11** with Flask framework
-- **scikit-learn** for machine learning models
-- **pandas** and **numpy** for data processing
-- **Flask-CORS** for cross-origin requests
-- **SQLite** database for data storage
-
-### Frontend
-- **React.js** with modern hooks
-- **Tailwind CSS** for styling
-- **shadcn/ui** components
-- **Lucide React** icons
-- **Vite** for development and building
-
-### AI/ML Components
-- **Random Forest Regressor** for price prediction trained on real Stellar data
-- **Real Data Sources**: Stellar Horizon API, Soroswap API, Stellar Expert API
-- **Technical Analysis Indicators** calculated from live market data:
-  - Simple Moving Averages (7-day, 14-day)
-  - Relative Strength Index (RSI)
-  - Volume analysis
-  - Price momentum
-
-## Project Structure
+## Project structure
 
 ```
-stellar-ai-strategies/
-├── backend/
-│   └── stellar-ai-backend/
-│       ├── src/
-│       │   ├── routes/
-│       │   │   ├── ai_strategies.py    # AI strategy endpoints
-│       │   │   └── user.py             # User management
-│       │   ├── models/                 # Database models
-│       │   └── main.py                 # Flask application entry point
-│       ├── venv/                       # Python virtual environment
-│       └── requirements.txt            # Python dependencies
-├── frontend/
-│   └── stellar-ai-frontend/
-│       ├── src/
-│       │   ├── components/
-│       │   │   ├── ui/                 # UI components
-│       │   │   └── Dashboard.jsx       # Main dashboard component
-│       │   ├── App.jsx                 # Main app component
-│       │   └── main.jsx                # React entry point
-│       ├── public/                     # Static assets
-│       └── package.json                # Node.js dependencies
-├── docs/                               # Documentation
-├── data/                               # Data files
-└── README.md                           # This file
+├── vercel.json                    # Vercel services and routing
+├── backend/stellar-ai-backend/    # Flask API, served at /api/ai/*
+│   ├── src/
+│   │   ├── main.py                # app entry point and error handling
+│   │   ├── routes/api.py          # HTTP endpoints
+│   │   ├── stellar_data.py        # Horizon client, asset list, caching
+│   │   ├── strategy.py            # indicators and signal rules
+│   │   └── portfolio.py           # portfolio metrics
+│   └── tests/                     # pytest suite (Horizon mocked)
+└── frontend/stellar-ai-frontend/  # React + Vite single-page app, served at /
+    └── src/components/            # Dashboard, Market, Signals, Portfolio panels
 ```
 
-## API Endpoints
+## Local development
 
-### AI Strategy Endpoints (`/api/ai/`)
+Requirements: Python 3.12+ and Node.js 20+.
 
-- `GET /health` - Check AI model status
-- `POST /train-model` - Train the AI model with historical data
-- `POST /strategy-recommendation` - Get AI-powered investment recommendations
-- `POST /portfolio-analysis` - Analyze portfolio and get optimization suggestions
-- `GET /market-data` - Fetch current market data from Soroswap
+Backend (http://localhost:5000):
 
-## Installation and Setup
-
-### Prerequisites
-- Python 3.11+
-- Node.js 20+
-- pnpm (or npm)
-
-### Backend Setup
 ```bash
 cd backend/stellar-ai-backend
-source venv/bin/activate
-pip install -r requirements.txt
-python src/main.py
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python src/main.py            # FLASK_DEBUG=1 python src/main.py for auto-reload
 ```
 
-### Frontend Setup
+Frontend (http://localhost:5173, proxies `/api/ai` to the backend):
+
 ```bash
 cd frontend/stellar-ai-frontend
-pnpm install
-pnpm run dev --host
+npm install
+npm run dev
 ```
 
-### Deploying to Vercel
-
-The repo deploys as one Vercel project with two services (see `vercel.json`): the Vite frontend at `/` and the Flask backend at `/api/*`.
-
-1. Import the repo into Vercel with the repo root as the project root.
-2. Connect a Postgres database to the project, for example Neon from the Vercel Marketplace (Storage tab). Vercel adds `DATABASE_URL`, which the backend uses to store collected snapshots, the trained model and users. Without it, the backend falls back to SQLite in `/tmp`, which each serverless instance keeps separately and loses when it recycles, so the collect → train → recommend flow won't work reliably.
-3. Deploy. To run both services locally with the same routing, run `vercel dev` from the repo root (it serves both at `http://localhost:3000`). The backend needs Python 3.12 or later (pinned in `backend/stellar-ai-backend/.python-version`). If `vercel dev` reports that the current Python version doesn't satisfy `Python>=3.12`, uv has picked an older interpreter. Run `UV_PYTHON=3.12 vercel dev` instead.
-
-Vercel doesn't collect snapshots on a schedule. To build up training data on a deployment, point the helper scripts at it:
+Checks (both also run in CI on every push and pull request):
 
 ```bash
-STELLAR_AI_API_URL=https://<your-project>.vercel.app/api/ai python collect_snapshots.py
+cd backend/stellar-ai-backend && pytest
+cd frontend/stellar-ai-frontend && npm run lint && npm run build
 ```
 
-## Usage
+## Deploying to Vercel
 
-1. **Start the Backend**: The Flask server runs on `http://localhost:5000`
-2. **Start the Frontend**: The React app runs on `http://localhost:5174` 
-3. **Collect Historical Data**: Click "Collect Data Snapshot" to gather real Stellar network data (minimum 5 snapshots)
-4. **Train the AI Model**: Click "Train Model" to initialize the AI with real historical data
-5. **Get Recommendations**: Use the AI Strategy tab to get investment recommendations based on live data
-6. **Analyze Portfolio**: Use the Portfolio tab to analyze holdings with DeFindex integration
-7. **View Market Data**: Check real-time market data from Stellar network
+The repo deploys as one Vercel project with two services (see `vercel.json`): the frontend at `/` and the backend at `/api/ai/*`. The backend is stateless, so there's no database to set up.
 
-## Hackathon Integration
+1. Import the repo into Vercel with the repo root as the project root.
+2. Deploy.
 
-### Soroswap Integration
-- Production API: `https://api.soroswap.finance/`
-- Staging API: `https://soroswap-api-staging-436722401508.us-central1.run.app/`
-- Fetches real-time token data and market information
+To run both services locally with production routing, run `vercel dev` from the repo root (http://localhost:3000). If it reports that the current Python version doesn't satisfy `Python>=3.12`, uv has picked an older interpreter; run `UV_PYTHON=3.12 vercel dev` instead.
 
-### Stellar Network Integration  
-- **Horizon API**: `https://horizon.stellar.org` for mainnet data
-- **Stellar Expert**: `https://api.stellar.expert` for price data
-- Real asset data including orderbook analysis and trading volumes
+## API
 
-### DeFindex Integration
-- Portfolio optimization suggestions include DeFindex vault strategies
-- "Consider DeFindex yield vaults for steady returns"
-- Risk-adjusted strategy suggestions with vault recommendations
+All endpoints are under `/api/ai` and return JSON. Errors look like `{"error": "Bad Request", "message": "..."}`.
 
-## AI Model Details
+| Method | Path | Returns |
+| --- | --- | --- |
+| GET | `/health` | `{"status": "ok"}` |
+| GET | `/assets` | Assets a portfolio can hold |
+| GET | `/market-data` | Latest ledger, and price / 24h change / 24h volume per asset |
+| GET | `/signals` | Trend signal, rule votes and indicators per asset, plus the method |
+| POST | `/portfolio-analysis` | Analysis of `{"holdings": {"XLM": 1000, "USDC": 250}, "risk_tolerance": "low" \| "moderate" \| "high"}` |
 
-### Training Data
-- Real historical market data from Stellar mainnet
-- Live price, volume, and orderbook data from 10 major Stellar assets
-- Time-series data collected via Horizon API and Stellar Expert
-- Technical indicators calculated from actual market movements
+`/market-data` and `/signals` are cached by Vercel's CDN for 60 seconds and 10 minutes respectively.
 
-### Features Used
-- 7-day Simple Moving Average (calculated from real prices)
-- 14-day Simple Moving Average (calculated from real prices)  
-- Relative Strength Index (RSI) from actual trading data
-- Volume ratio (current vs. historical average)
-- Price momentum (5-day change from real data)
+## Not yet built
 
-### Model Performance
-- Random Forest Regressor with 100 estimators
-- Trained on real Stellar network time-series data
-- 50% real network data, 50% fallback for stability
-- Confidence scoring based on actual prediction strength
-- Risk-adjusted recommendations with DeFindex integration
-
-## Future Enhancements
-
-1. **Real Blockchain Integration**
-   - Wallet connection (Freighter, etc.)
-   - Actual transaction execution
-   - Smart contract integration
-
-2. **Advanced AI Features**
-   - Deep learning models (LSTM, Transformer)
-   - Sentiment analysis from social media
-   - Multi-asset portfolio optimization
-
-3. **Enhanced User Experience**
-   - Mobile app development
-   - Push notifications for strategy updates
-   - Social trading features
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Make your changes
-4. Add tests if applicable
-5. Submit a pull request
-
-## License
-
-This project is developed for the Stellar Hacks hackathon and is open source.
+- Soroswap and DeFindex integration (for example swap routes and vault yields). Earlier versions claimed these, but the data was placeholder text.
+- Wallet connection (for example Freighter) to load holdings instead of typing them.
+- Backtesting the signal rules against history before trusting them.
 
 ## Acknowledgments
 
-- **Stellar Development Foundation** for the hackathon opportunity
-- **PaltaLabs** for Soroswap and DeFindex protocols
-- **DoraHacks** for hosting the hackathon platform
-
-## Contact
-
-For questions or support, please reach out through the hackathon channels or create an issue in this repository.
-
----
-
-**Built for Stellar Hacks: Swaps and Vaults with PaltaLabs** 🚀
-
+Built for Stellar Hacks: Swaps and Vaults with PaltaLabs, hosted on DoraHacks. Thanks to the Stellar Development Foundation, PaltaLabs (Soroswap, DeFindex) and DoraHacks. Open source.
