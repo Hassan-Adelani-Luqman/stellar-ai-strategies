@@ -5,18 +5,23 @@ against Circle's USDC. When a request fails or an asset has no trades in the
 period, the asset is reported as unavailable: nothing is estimated or filled in.
 """
 import logging
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from urllib.parse import urlsplit
 
 import requests
 
 log = logging.getLogger(__name__)
 
-HORIZON_URL = "https://horizon.stellar.org"
+DEFAULT_HORIZON_URL = "https://horizon.stellar.org"
 REQUEST_TIMEOUT_SECONDS = 8
+# A Horizon server that answers 429 (rate limited) is skipped for this long,
+# or for its Retry-After value when that is shorter.
+RATE_LIMIT_COOLDOWN_SECONDS = 60
 HOUR_MS = 3_600_000
 DAY_MS = 24 * HOUR_MS
 DAILY_HISTORY_DAYS = 90
@@ -94,6 +99,73 @@ cache = TTLCache()
 _session = requests.Session()
 
 
+class HorizonUnavailable(requests.RequestException):
+    """No configured Horizon server could answer the request."""
+
+
+def horizon_urls():
+    """Horizon servers to try, in order: HORIZON_URLS (comma-separated) or the
+    public SDF server. A provider URL that carries an API key in its path works."""
+    configured = [url.strip().rstrip("/") for url in os.environ.get("HORIZON_URLS", "").split(",")]
+    return [url for url in configured if url] or [DEFAULT_HORIZON_URL]
+
+
+# Monotonic time until which a rate-limited server is skipped, by base URL.
+_cooldown_until = {}
+_cooldown_lock = threading.Lock()
+
+
+def _host(url):
+    # Log only the host: provider URLs can carry an API key in the path.
+    return urlsplit(url).netloc
+
+
+def _start_cooldown(url, response):
+    seconds = RATE_LIMIT_COOLDOWN_SECONDS
+    try:
+        seconds = min(seconds, max(1, int(response.headers.get("Retry-After", ""))))
+    except ValueError:
+        pass
+    with _cooldown_lock:
+        _cooldown_until[url] = time.monotonic() + seconds
+
+
+def _cooling_down(url):
+    with _cooldown_lock:
+        return _cooldown_until.get(url, 0) > time.monotonic()
+
+
+def horizon_get(path, params):
+    """GET `path` from the first Horizon server that answers.
+
+    Connection errors, timeouts, 429 and 5xx move on to the next server; a
+    rate-limited server is skipped until its cooldown ends. Other 4xx errors are
+    raised at once, since every server would give the same answer.
+    """
+    failures = []
+    for base in horizon_urls():
+        if _cooling_down(base):
+            failures.append(f"{_host(base)}: rate limited")
+            continue
+        try:
+            response = _session.get(f"{base}{path}", params=params, timeout=REQUEST_TIMEOUT_SECONDS)
+        except (requests.ConnectionError, requests.Timeout) as error:
+            failures.append(f"{_host(base)}: {type(error).__name__}")
+            continue
+        if response.status_code == 429:
+            _start_cooldown(base, response)
+            failures.append(f"{_host(base)}: HTTP 429")
+            continue
+        if response.status_code >= 500:
+            failures.append(f"{_host(base)}: HTTP {response.status_code}")
+            continue
+        response.raise_for_status()
+        if failures:
+            log.warning("Horizon fallback used for %s after: %s", path, "; ".join(failures))
+        return response.json()
+    raise HorizonUnavailable("; ".join(failures))
+
+
 def _asset_params(prefix, asset):
     if asset.issuer is None:
         return {f"{prefix}_asset_type": "native"}
@@ -119,8 +191,7 @@ def fetch_candles(asset, resolution_ms, count, now_ms=None):
         "order": "asc",
         "limit": count,
     }
-    response = _session.get(f"{HORIZON_URL}/trade_aggregations", params=params, timeout=REQUEST_TIMEOUT_SECONDS)
-    response.raise_for_status()
+    payload = horizon_get("/trade_aggregations", params)
     return [
         Candle(
             timestamp_ms=int(record["timestamp"]),
@@ -130,7 +201,7 @@ def fetch_candles(asset, resolution_ms, count, now_ms=None):
             close=float(record["close"]),
             usd_volume=float(record["counter_volume"]),
         )
-        for record in response.json()["_embedded"]["records"]
+        for record in payload["_embedded"]["records"]
     ]
 
 
@@ -179,11 +250,7 @@ def market_summary(asset):
 
 def network_status():
     def fetch():
-        response = _session.get(
-            f"{HORIZON_URL}/ledgers", params={"order": "desc", "limit": 1}, timeout=REQUEST_TIMEOUT_SECONDS
-        )
-        response.raise_for_status()
-        ledger = response.json()["_embedded"]["records"][0]
+        ledger = horizon_get("/ledgers", {"order": "desc", "limit": 1})["_embedded"]["records"][0]
         return {
             "available": True,
             "latest_ledger": ledger["sequence"],

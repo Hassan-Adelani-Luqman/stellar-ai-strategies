@@ -29,8 +29,10 @@ def zigzag(start, up, down, days):
 @pytest.fixture(autouse=True)
 def empty_cache():
     stellar_data.cache.clear()
+    stellar_data._cooldown_until.clear()
     yield
     stellar_data.cache.clear()
+    stellar_data._cooldown_until.clear()
 
 
 @pytest.fixture

@@ -49,12 +49,12 @@ def test_asset_params():
 
 
 class FakeResponse:
-    def __init__(self, payload, status=200):
-        self.payload, self.status = payload, status
+    def __init__(self, payload=None, status=200, headers=None):
+        self.payload, self.status_code, self.headers = payload, status, headers or {}
 
     def raise_for_status(self):
-        if self.status >= 400:
-            raise requests.HTTPError(f"HTTP {self.status}")
+        if self.status_code >= 400:
+            raise requests.HTTPError(f"HTTP {self.status_code}")
 
     def json(self):
         return self.payload
@@ -129,3 +129,90 @@ def test_cache_reuses_values_until_they_expire(monkeypatch):
     assert cache.get_or_compute("k", 1, lambda: next(counter)) == 0
     assert cache.get_or_compute("k", 1, lambda: next(counter)) == 0
     assert cache.get_or_compute("k", 1, lambda: next(counter)) == 1
+
+
+LEDGERS = {"_embedded": {"records": [{"sequence": 1}]}}
+
+
+def scripted_get(monkeypatch, script):
+    """Replace HTTP GETs with `script[host]`: a list of responses or exceptions, used in order."""
+    calls = []
+
+    def fake_get(url, params, timeout):
+        host = url.split("/")[2]
+        calls.append(host)
+        outcome = script[host].pop(0)
+        if isinstance(outcome, Exception):
+            raise outcome
+        return outcome
+
+    monkeypatch.setattr(stellar_data._session, "get", fake_get)
+    return calls
+
+
+def test_horizon_urls_default_and_override(monkeypatch):
+    monkeypatch.delenv("HORIZON_URLS", raising=False)
+    assert stellar_data.horizon_urls() == ["https://horizon.stellar.org"]
+    monkeypatch.setenv("HORIZON_URLS", " https://a.example/v1/KEY/ , ,https://b.example")
+    assert stellar_data.horizon_urls() == ["https://a.example/v1/KEY", "https://b.example"]
+    monkeypatch.setenv("HORIZON_URLS", " , ")
+    assert stellar_data.horizon_urls() == ["https://horizon.stellar.org"]
+
+
+@pytest.mark.parametrize("failure", [
+    requests.ConnectionError("down"),
+    requests.Timeout("slow"),
+    FakeResponse(status=503),
+    FakeResponse(status=429),
+], ids=["connection", "timeout", "5xx", "429"])
+def test_horizon_get_falls_back_to_the_next_server(monkeypatch, failure):
+    monkeypatch.setenv("HORIZON_URLS", "https://a.example,https://b.example")
+    calls = scripted_get(monkeypatch, {"a.example": [failure], "b.example": [FakeResponse(LEDGERS)]})
+    assert stellar_data.horizon_get("/ledgers", {}) == LEDGERS
+    assert calls == ["a.example", "b.example"]
+
+
+def test_horizon_get_does_not_retry_client_errors(monkeypatch):
+    monkeypatch.setenv("HORIZON_URLS", "https://a.example,https://b.example")
+    calls = scripted_get(monkeypatch, {"a.example": [FakeResponse(status=400)], "b.example": []})
+    with pytest.raises(requests.HTTPError):
+        stellar_data.horizon_get("/trade_aggregations", {})
+    assert calls == ["a.example"]
+
+
+def test_rate_limited_server_is_skipped_until_its_cooldown_ends(monkeypatch):
+    monkeypatch.setenv("HORIZON_URLS", "https://a.example,https://b.example")
+    clock = [100.0]
+    monkeypatch.setattr(stellar_data.time, "monotonic", lambda: clock[0])
+    calls = scripted_get(monkeypatch, {
+        "a.example": [FakeResponse(status=429, headers={"Retry-After": "10"}), FakeResponse(LEDGERS)],
+        "b.example": [FakeResponse(LEDGERS), FakeResponse(LEDGERS)],
+    })
+    stellar_data.horizon_get("/ledgers", {})
+    clock[0] = 109.0
+    stellar_data.horizon_get("/ledgers", {})  # a.example is still cooling down
+    clock[0] = 111.0
+    stellar_data.horizon_get("/ledgers", {})  # cooldown over: back to the first server
+    assert calls == ["a.example", "b.example", "b.example", "a.example"]
+
+
+def test_rate_limit_cooldown_is_capped(monkeypatch):
+    monkeypatch.setenv("HORIZON_URLS", "https://a.example")
+    clock = [0.0]
+    monkeypatch.setattr(stellar_data.time, "monotonic", lambda: clock[0])
+    scripted_get(monkeypatch, {"a.example": [FakeResponse(status=429, headers={"Retry-After": "86400"}),
+                                             FakeResponse(LEDGERS)]})
+    with pytest.raises(stellar_data.HorizonUnavailable):
+        stellar_data.horizon_get("/ledgers", {})
+    clock[0] = stellar_data.RATE_LIMIT_COOLDOWN_SECONDS + 1
+    assert stellar_data.horizon_get("/ledgers", {}) == LEDGERS
+
+
+def test_all_servers_failing_is_reported_as_unavailable(monkeypatch):
+    monkeypatch.setenv("HORIZON_URLS", "https://a.example,https://b.example")
+    scripted_get(monkeypatch, {"a.example": [FakeResponse(status=500)] * 2,
+                               "b.example": [requests.ConnectionError("down")] * 2})
+    asset = stellar_data.SUPPORTED_ASSETS["AQUA"]
+    assert stellar_data.market_summary(asset)["note"] == stellar_data.FETCH_FAILED_NOTE
+    with pytest.raises(stellar_data.HorizonUnavailable, match="a.example: HTTP 500; b.example: ConnectionError"):
+        stellar_data.horizon_get("/ledgers", {})

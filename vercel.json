@@ -1,17 +1,17 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "stellar-ai-backend": {
-      "root": "backend/stellar-ai-backend",
+    "stellar-strategies-backend": {
+      "root": "backend/stellar-strategies-backend",
       "framework": "flask"
     },
-    "stellar-ai-frontend": {
-      "root": "frontend/stellar-ai-frontend",
+    "stellar-strategies-frontend": {
+      "root": "frontend/stellar-strategies-frontend",
       "framework": "vite"
     }
   },
   "rewrites": [
-    { "source": "/api/ai/(.*)", "destination": { "service": "stellar-ai-backend" } },
-    { "source": "/(.*)", "destination": { "service": "stellar-ai-frontend" } }
+    { "source": "/api/ai/(.*)", "destination": { "service": "stellar-strategies-backend" } },
+    { "source": "/(.*)", "destination": { "service": "stellar-strategies-frontend" } }
   ]
 }

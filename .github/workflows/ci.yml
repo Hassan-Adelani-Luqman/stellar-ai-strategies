@@ -10,12 +10,12 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: backend/stellar-ai-backend
+        working-directory: backend/stellar-strategies-backend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version-file: backend/stellar-ai-backend/.python-version
+          python-version-file: backend/stellar-strategies-backend/.python-version
       - run: pip install -r requirements-dev.txt
       - run: pytest
 
@@ -23,14 +23,15 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: frontend/stellar-ai-frontend
+        working-directory: frontend/stellar-strategies-frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/stellar-ai-frontend/package-lock.json
+          cache-dependency-path: frontend/stellar-strategies-frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build

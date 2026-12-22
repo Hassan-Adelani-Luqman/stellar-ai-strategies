@@ -3,8 +3,8 @@
 ## Request flow
 
 ```
-Browser ──/──────────► Vercel service "stellar-ai-frontend"  (static Vite build)
-        └─/api/ai/*──► Vercel service "stellar-ai-backend"   (Flask function)
+Browser ──/──────────► Vercel service "stellar-strategies-frontend"  (static Vite build)
+        └─/api/ai/*──► Vercel service "stellar-strategies-backend"   (Flask function)
                               │  parallel requests, cached per instance
                               ▼
                        horizon.stellar.org
@@ -17,7 +17,7 @@ The backend keeps no state between requests. Each response is built from Horizon
 
 ## Data
 
-All prices are in USDC (Circle, `GA5ZSEJY…KZVN`). The tracked assets and their issuers are listed in `backend/stellar-ai-backend/src/stellar_data.py`. Each issuer is the highest-rated one for that code on Stellar Expert, and a test checks that every issuer is a valid Stellar account ID.
+All prices are in USDC (Circle, `GA5ZSEJY…KZVN`). The tracked assets and their issuers are listed in `backend/stellar-strategies-backend/src/stellar_data.py`. Each issuer is the highest-rated one for that code on Stellar Expert, and a test checks that every issuer is a valid Stellar account ID.
 
 | Figure | How it's computed |
 | --- | --- |
@@ -28,8 +28,9 @@ All prices are in USDC (Circle, `GA5ZSEJY…KZVN`). The tracked assets and their
 
 If Horizon has no trades for an asset in the window, the asset is reported as unavailable with a reason. If a request fails, the response says so and isn't cached. The backend never substitutes an estimated value.
 
-### Caching
+### Horizon servers and caching
 
+- **Horizon servers:** requests go to the servers in `HORIZON_URLS` in order (default: SDF's public `https://horizon.stellar.org`, which allows about 3,600 requests per hour per IP; Vercel functions can share outbound IPs). A connection error, timeout, 5xx or 429 moves on to the next server. A server that answers 429 is skipped for its `Retry-After` time, at most 60 seconds, so a rate-limited server isn't hit again while it recovers. Other 4xx errors aren't retried, because every server would give the same answer. Only server hosts are logged, since a provider URL can carry an API key.
 - **Per instance:** successful Horizon responses are reused for 60 seconds (hourly data), 15 minutes (daily data) and 15 seconds (ledger). Failures aren't cached.
 - **CDN:** `/market-data` and `/signals` send `s-maxage` headers (60 seconds and 10 minutes), so Vercel's edge serves repeat requests across all instances. Responses that include a failed Horizon call are sent with `no-store`.
 

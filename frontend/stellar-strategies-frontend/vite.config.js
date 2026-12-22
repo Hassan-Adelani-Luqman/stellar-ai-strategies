@@ -19,5 +19,11 @@ export default defineConfig({
     proxy: {
       '/api/ai': 'http://localhost:5000',
     },
-  }
+  },
+  test: {
+    environment: 'jsdom',
+    setupFiles: ['./src/test/setup.js'],
+    restoreMocks: true,
+    unstubGlobals: true,
+  },
 })

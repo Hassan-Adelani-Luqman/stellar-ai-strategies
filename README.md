@@ -11,27 +11,30 @@ Every number comes from [Stellar Horizon](https://developers.stellar.org/docs/da
 ## Project structure
 
 ```
-├── vercel.json                    # Vercel services and routing
-├── backend/stellar-ai-backend/    # Flask API, served at /api/ai/*
+├── vercel.json                            # Vercel services and routing
+├── backend/stellar-strategies-backend/    # Flask API, served at /api/ai/*
 │   ├── src/
-│   │   ├── main.py                # app entry point and error handling
-│   │   ├── routes/api.py          # HTTP endpoints
-│   │   ├── stellar_data.py        # Horizon client, asset list, caching
-│   │   ├── strategy.py            # indicators and signal rules
-│   │   └── portfolio.py           # portfolio metrics
-│   └── tests/                     # pytest suite (Horizon mocked)
-└── frontend/stellar-ai-frontend/  # React + Vite single-page app, served at /
-    └── src/components/            # Dashboard, Market, Signals, Portfolio panels
+│   │   ├── main.py                        # app entry point and error handling
+│   │   ├── routes/api.py                  # HTTP endpoints
+│   │   ├── stellar_data.py                # Horizon client, failover, asset list, caching
+│   │   ├── strategy.py                    # indicators and signal rules
+│   │   └── portfolio.py                   # portfolio metrics
+│   └── tests/                             # pytest suite (Horizon mocked)
+└── frontend/stellar-strategies-frontend/  # React + Vite single-page app, served at /
+    └── src/
+        ├── components/                    # Dashboard, Market, Signals, Portfolio panels (+ *.test.jsx)
+        ├── lib/                           # API client and number formatting (+ *.test.js)
+        └── test/                          # Vitest setup, fetch mock and API fixtures
 ```
 
 ## Local development
 
-Requirements: Python 3.12+ and Node.js 20+.
+Requirements: Python 3.12+ and Node.js 22+.
 
 Backend (http://localhost:5000):
 
 ```bash
-cd backend/stellar-ai-backend
+cd backend/stellar-strategies-backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 python src/main.py            # FLASK_DEBUG=1 python src/main.py for auto-reload
@@ -40,17 +43,29 @@ python src/main.py            # FLASK_DEBUG=1 python src/main.py for auto-reload
 Frontend (http://localhost:5173, proxies `/api/ai` to the backend):
 
 ```bash
-cd frontend/stellar-ai-frontend
+cd frontend/stellar-strategies-frontend
 npm install
 npm run dev
 ```
 
-Checks (both also run in CI on every push and pull request):
+Checks (all run in CI on every push and pull request):
 
 ```bash
-cd backend/stellar-ai-backend && pytest
-cd frontend/stellar-ai-frontend && npm run lint && npm run build
+cd backend/stellar-strategies-backend && pytest
+cd frontend/stellar-strategies-frontend && npm run lint && npm test && npm run build
 ```
+
+Frontend tests use Vitest and Testing Library with the API mocked; `npm run test:watch` reruns them on change.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `HORIZON_URLS` | `https://horizon.stellar.org` | Comma-separated Horizon servers, tried in order. Add a second server (for example a paid provider's URL, which can include its API key) so the app keeps working when the first is rate limited or down. |
+| `PORT` | `5000` | Port for `python src/main.py`. |
+| `FLASK_DEBUG` | off | Set to `1` for debug mode and auto-reload in local development. |
+
+On Vercel, set `HORIZON_URLS` under Project Settings → Environment Variables.
 
 ## Deploying to Vercel
 

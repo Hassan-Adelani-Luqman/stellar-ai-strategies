@@ -13,7 +13,7 @@ eggs/
 lib/
 lib64/
 # The rules above are for Python builds; the frontend's source lives in src/lib
-!frontend/stellar-ai-frontend/src/lib/
+!frontend/stellar-strategies-frontend/src/lib/
 parts/
 sdist/
 var/
@@ -80,7 +80,7 @@ ipython_config.py
 # pyenv
 .python-version
 # ...except the backend's: Vercel reads it to choose the Python version.
-!backend/stellar-ai-backend/.python-version
+!backend/stellar-strategies-backend/.python-version
 
 # pipenv
 Pipfile.lock
@@ -215,7 +215,6 @@ out
 
 # Gatsby files
 .cache/
-public
 
 # Storybook build outputs
 .out
@@ -250,8 +249,6 @@ models/trained_*
 data/raw/
 data/processed/
 *.csv
-*.json
-!vercel.json
 *.parquet
 
 # Vercel CLI local project link
